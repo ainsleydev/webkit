@@ -324,6 +324,10 @@ func TestTerraform_Resources(t *testing.T) {
 
 			assert.Equal(t, "backups", backupsBucket["bucket_name"])
 			assert.Equal(t, "allPrivate", backupsBucket["bucket_type"])
+
+			encryption := backupsBucket["default_server_side_encryption"].([]any)
+			require.Len(t, encryption, 1, "Should have server-side encryption")
+			assert.Equal(t, map[string]any{"mode": "SSE-B2", "algorithm": "AES256"}, encryption[0])
 		}
 
 		t.Log("B2 GitHub Secrets")
@@ -921,6 +925,10 @@ func TestTerraform_Defaults(t *testing.T) {
 
 			assert.Equal(t, "project", b2Bucket["bucket_name"])
 			assert.Equal(t, "allPrivate", b2Bucket["bucket_type"])
+
+			encryption := b2Bucket["default_server_side_encryption"].([]any)
+			require.Len(t, encryption, 1, "Should have server-side encryption")
+			assert.Equal(t, map[string]any{"mode": "SSE-B2", "algorithm": "AES256"}, encryption[0])
 
 			lifecycleRules := b2Bucket["lifecycle_rules"].([]any)
 			require.Len(t, lifecycleRules, 1, "Should have exactly one lifecycle rule")
