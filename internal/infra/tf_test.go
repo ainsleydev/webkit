@@ -264,7 +264,7 @@ func TestTerraform_Plan(t *testing.T) {
 			Plan(gomock.Any(), gomock.Any()).
 			Return(false, nil)
 		mock.EXPECT().
-			ShowPlanFileRaw(gomock.Any(), gomock.Any()).
+			ShowPlanFileRaw(gomock.Any(), gomock.Any(), gomock.Any()).
 			Return("", errors.New("show plan file raw error"))
 
 		_, err = tf.Plan(t.Context(), env.Production, false)
@@ -287,10 +287,10 @@ func TestTerraform_Plan(t *testing.T) {
 			Plan(gomock.Any(), gomock.Any()).
 			Return(false, nil)
 		mock.EXPECT().
-			ShowPlanFileRaw(gomock.Any(), gomock.Any()).
+			ShowPlanFileRaw(gomock.Any(), gomock.Any(), gomock.Any()).
 			Return("", nil)
 		mock.EXPECT().
-			ShowPlanFile(gomock.Any(), gomock.Any()).
+			ShowPlanFile(gomock.Any(), gomock.Any(), gomock.Any()).
 			Return(nil, errors.New("show plan file error"))
 
 		_, err = tf.Plan(t.Context(), env.Production, false)
@@ -382,7 +382,7 @@ func TestTerraform_Apply(t *testing.T) {
 		tf.tf = mock
 
 		mock.EXPECT().
-			Apply(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+			Apply(gomock.Any(), gomock.Any()).
 			Return(nil).Times(1)
 		mock.EXPECT().SetStdout(gomock.Any()).Times(1)
 		mock.EXPECT().SetStderr(gomock.Any()).Times(1)
@@ -401,7 +401,7 @@ func TestTerraform_Apply(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		mock := tfmocks.NewMockterraformExecutor(ctrl)
 		mock.EXPECT().
-			Apply(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+			Apply(gomock.Any(), gomock.Any()).
 			Return(errors.New("authentication failed")).Times(1)
 		mock.EXPECT().SetStdout(gomock.Any()).Times(1)
 		mock.EXPECT().SetStderr(gomock.Any()).Times(1)
