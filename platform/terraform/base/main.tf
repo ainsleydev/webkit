@@ -36,6 +36,9 @@ terraform {
       source  = "hashicorp/time"
       version = "~> 0.9"
     }
+    # Served in-process by WebKit (internal/infra/peekaping), not downloaded
+    # from the registry, so the version constraint is ignored. The source is
+    # kept as tafaust/peekaping so existing state needs no migration.
     peekaping = {
       source  = "tafaust/peekaping"
       version = "~> 0.2.1"

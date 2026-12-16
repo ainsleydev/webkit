@@ -45,6 +45,9 @@ type Terraform struct {
 	fs              afero.Fs
 	ghClient        ghapi.Client
 	useLocalBackend bool
+	// providers serves providers WebKit ships itself (e.g. Peekaping)
+	// in-process so they never have to be installed from a registry.
+	providers *providerServer
 	// varsCache caches prepared variables per environment to avoid
 	// redundant API calls and file writes
 	varsCache    map[env.Environment]tfVars
@@ -129,10 +132,19 @@ func (t *Terraform) Init(ctx context.Context) error {
 	}
 	t.tf = tf
 
+	providers, err := startProviderServer(ctx)
+	if err != nil {
+		return err
+	}
+	t.providers = providers
+
 	initOpts := []tfexec.InitOption{
 		tfexec.Upgrade(true),
 		tfexec.Backend(!t.useLocalBackend), // Only use backend on prod.
 		tfexec.Reconfigure(true),
+	}
+	if r := t.reattach(); r != nil {
+		initOpts = append(initOpts, r)
 	}
 
 	if !t.useLocalBackend {
@@ -186,6 +198,9 @@ func (t *Terraform) Plan(ctx context.Context, env env.Environment, refreshOnly b
 	for _, v := range t.env.varStrings() {
 		opts = append(opts, tfexec.Var(v))
 	}
+	if r := t.reattach(); r != nil {
+		opts = append(opts, r)
+	}
 
 	changes, err := t.tf.Plan(ctx, opts...)
 	if err != nil {
@@ -193,13 +208,18 @@ func (t *Terraform) Plan(ctx context.Context, env env.Environment, refreshOnly b
 	}
 
 	// Human-readable output.
-	output, err := t.tf.ShowPlanFileRaw(ctx, planFilePath)
+	var showOpts []tfexec.ShowOption
+	if r := t.reattach(); r != nil {
+		showOpts = append(showOpts, r)
+	}
+
+	output, err := t.tf.ShowPlanFileRaw(ctx, planFilePath, showOpts...)
 	if err != nil {
 		return PlanOutput{HasChanges: changes}, fmt.Errorf("showing plan file: %w", err)
 	}
 
 	// Fully typed output.
-	file, err := t.tf.ShowPlanFile(ctx, planFilePath)
+	file, err := t.tf.ShowPlanFile(ctx, planFilePath, showOpts...)
 	if err != nil {
 		return PlanOutput{HasChanges: changes, Output: output}, fmt.Errorf("showing plan file: %w", err)
 	}
@@ -238,6 +258,9 @@ func (t *Terraform) Apply(ctx context.Context, env env.Environment, refreshOnly 
 	}
 	for _, v := range t.env.varStrings() {
 		opts = append(opts, tfexec.Var(v))
+	}
+	if r := t.reattach(); r != nil {
+		opts = append(opts, r)
 	}
 
 	if err := t.tf.Apply(ctx, opts...); err != nil {
@@ -278,6 +301,9 @@ func (t *Terraform) Destroy(ctx context.Context, env env.Environment) (DestroyOu
 	var vars []tfexec.DestroyOption
 	for _, v := range t.env.varStrings() {
 		vars = append(vars, tfexec.Var(v))
+	}
+	if r := t.reattach(); r != nil {
+		vars = append(vars, r)
 	}
 
 	if err := t.tf.Destroy(ctx, vars...); err != nil {
@@ -469,6 +495,9 @@ func (t *Terraform) Import(ctx context.Context, input ImportInput) (ImportOutput
 	for _, v := range t.env.varStrings() {
 		vars = append(vars, tfexec.Var(v))
 	}
+	if r := t.reattach(); r != nil {
+		vars = append(vars, r)
+	}
 
 	imported := make([]string, 0, len(addresses))
 	for _, addr := range addresses {
@@ -492,9 +521,19 @@ func (t *Terraform) Import(ctx context.Context, input ImportInput) (ImportOutput
 //
 // Ideally should be called after Init().
 func (t *Terraform) Cleanup() {
+	t.providers.Stop()
 	if t.tmpDir != "" {
 		_ = os.RemoveAll(t.tmpDir) //nolint
 	}
+}
+
+// reattach returns the option that points Terraform at the in-process
+// providers, or nil when they haven't been started (e.g. in unit tests).
+func (t *Terraform) reattach() *tfexec.ReattachOption {
+	if t.providers == nil {
+		return nil
+	}
+	return tfexec.Reattach(t.providers.reattach)
 }
 
 // WorkDir returns the terraform working directory (base directory).
