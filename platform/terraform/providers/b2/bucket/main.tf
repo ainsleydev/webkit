@@ -8,6 +8,14 @@ resource "b2_bucket" "this" {
   bucket_name = var.bucket_name
   bucket_type = var.acl
 
+  # Encrypt files at rest with Backblaze-managed keys (free and transparent
+  # to clients). Declared here so applies don't turn it off when it was
+  # enabled outside Terraform.
+  default_server_side_encryption {
+    mode      = "SSE-B2"
+    algorithm = "AES256"
+  }
+
   dynamic "lifecycle_rules" {
     for_each = var.lifecycle_rule_file_name_prefix != null ? [1] : []
     content {
