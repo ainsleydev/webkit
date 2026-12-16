@@ -22,7 +22,7 @@ env:
 jobs:
   # Setup WebKit CLI
   setup-webkit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -110,7 +110,7 @@ jobs:
 
   # Remove Unwanted Containers
   cleanup-containers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     needs: build-and-push
     permissions:
       packages: write
@@ -381,7 +381,7 @@ jobs:
 
   # Notify Slack on successful release
   notify-success:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     needs: [deploy-vm-cms, deploy-app-web]
     if: success()
     steps:
@@ -408,7 +408,7 @@ jobs:
 
   # Notify Slack on release failure
   notify-failure:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     needs: [build-and-push, deploy-vm-cms, deploy-app-web]
     if: failure()
     steps:

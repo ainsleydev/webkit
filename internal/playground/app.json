@@ -1,6 +1,6 @@
 {
 	"$schema": "https://raw.githubusercontent.com/ainsleydev/webkit/main/schema.json",
-	"webkit_version": "v0.7.4",
+	"webkit_version": "v0.14.3",
 	"project": {
 		"name": "my-website",
 		"title": "My Website",
@@ -12,6 +12,7 @@
 		"brand": {}
 	},
 	"monitoring": {
+		"enabled": true,
 		"statusPage": {},
 		"custom": [
 			{
@@ -99,9 +100,12 @@
 			"type": "payload",
 			"description": "Payload CMS for managing content.",
 			"path": "cms",
+			"language": "js",
 			"build": {
+				"context": "cms",
 				"dockerfile": "Dockerfile",
-				"port": 3000
+				"port": 3000,
+				"health_check_path": "/"
 			},
 			"infra": {
 				"provider": "digitalocean",
@@ -145,9 +149,12 @@
 			"title": "Web",
 			"type": "svelte-kit",
 			"path": "web",
+			"language": "js",
 			"build": {
+				"context": "web",
 				"dockerfile": "Dockerfile",
-				"port": 3001
+				"port": 3001,
+				"health_check_path": "/"
 			},
 			"infra": {
 				"provider": "digitalocean",
@@ -183,9 +190,12 @@
 			"type": "golang",
 			"description": "GoLang API",
 			"path": "api",
+			"language": "go",
 			"build": {
+				"context": "api",
 				"dockerfile": "Dockerfile",
-				"port": 8080
+				"port": 8080,
+				"health_check_path": "/"
 			},
 			"infra": {
 				"provider": "",
@@ -196,9 +206,21 @@
 			"monitoring": true,
 			"usesNPM": null,
 			"tools": {
-				"golangci-lint": {"type": "go", "name": "github.com/golangci/golangci-lint/cmd/golangci-lint", "version": "latest"},
-				"sqlc": {"type": "go", "name": "github.com/sqlc-dev/sqlc/cmd/sqlc", "version": "latest"},
-				"templ": {"type": "go", "name": "github.com/a-h/templ/cmd/templ", "version": "latest"}
+				"golangci-lint": {
+					"type": "go",
+					"name": "github.com/golangci/golangci-lint/cmd/golangci-lint",
+					"version": "latest"
+				},
+				"sqlc": {
+					"type": "go",
+					"name": "github.com/sqlc-dev/sqlc/cmd/sqlc",
+					"version": "latest"
+				},
+				"templ": {
+					"type": "go",
+					"name": "github.com/a-h/templ/cmd/templ",
+					"version": "latest"
+				}
 			},
 			"commands": {
 				"build": {"command": "go build main.go"},
@@ -216,13 +238,18 @@
 			"path": "e2e",
 			"language": "js",
 			"ci": {
-				"trigger": "pull_request"
+				"trigger": "pull_request",
+				"runs_on": "ubuntu-latest"
 			},
 			"tools": {
-				"playwright": {"type": "pnpm", "name": "@playwright/test", "version": "latest"}
+				"playwright": {
+					"type": "pnpm",
+					"name": "@playwright/test",
+					"version": "latest"
+				}
 			},
 			"commands": {
-				"test": "pnpm playwright test"
+				"test": {"command": "pnpm playwright test"}
 			}
 		},
 		{
@@ -233,13 +260,18 @@
 			"language": "js",
 			"ci": {
 				"trigger": "cron",
-				"schedule": "0 0 * * *"
+				"schedule": "0 0 * * *",
+				"runs_on": "ubuntu-latest"
 			},
 			"tools": {
-				"playwright": {"type": "pnpm", "name": "@playwright/test", "version": "latest"}
+				"playwright": {
+					"type": "pnpm",
+					"name": "@playwright/test",
+					"version": "latest"
+				}
 			},
 			"commands": {
-				"test": "pnpm playwright test --reporter=html"
+				"test": {"command": "pnpm playwright test --reporter=html"}
 			}
 		},
 		{
@@ -249,7 +281,7 @@
 			"path": "packages/constants",
 			"language": "js",
 			"commands": {
-				"build": "pnpm build"
+				"build": {"command": "pnpm build"}
 			}
 		}
 	]

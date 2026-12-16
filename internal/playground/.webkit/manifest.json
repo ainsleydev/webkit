@@ -1,14 +1,14 @@
 {
-	"version": "v0.9.8",
-	"generated_at": "2025-12-15T09:17:57.472267068Z",
+	"version": "v0.14.3",
+	"generated_at": "2026-12-16T08:46:27.839321582Z",
 	"files": {
 		"./turbo.json": {
 			"path": "./turbo.json",
 			"generator": "files:TurboJSON",
 			"source": "project",
-			"hash": "ab566c1c6cb968859aa8df09d347a87bedd703b47881e28aaa74bc35e3e23069",
+			"hash": "3940918e8089d71b836203377a3c289c6987e1fe5d39e72ac1c6de9c4347aa02",
 			"scaffolded": false,
-			"generated_at": "2025-11-12T09:39:12.700409Z"
+			"generated_at": "2026-12-16T08:46:27.832905882Z"
 		},
 		".claude/settings.json": {
 			"path": ".claude/settings.json",
@@ -102,25 +102,25 @@
 			"path": ".github/workflows/backup.yaml",
 			"generator": "cicd:BackupWorkflow",
 			"source": "resource:store",
-			"hash": "1014a62481cb9cbc4bcbe0aa67777ba953c0157670269ca6793b2fe51ad21914",
+			"hash": "feca0337c4236a7d504dadc950bf34b0070229e72881be8a3ac149880a3b72a4",
 			"scaffolded": false,
-			"generated_at": "2025-12-15T09:16:05.711894006Z"
+			"generated_at": "2026-12-16T08:46:27.834863117Z"
 		},
 		".github/workflows/pr.yaml": {
 			"path": ".github/workflows/pr.yaml",
 			"generator": "cicd:PR",
 			"source": "project",
-			"hash": "3d498e017141afd45db9159a9b82d229ccc2130ad4f46893ccc745a9d7188b96",
+			"hash": "9bc65c7280fce15a065b6c7fcc8d2437310fe86bf517f810d68f6150bcf7454f",
 			"scaffolded": false,
-			"generated_at": "2025-12-15T09:17:57.461325727Z"
+			"generated_at": "2026-12-16T08:46:27.833517856Z"
 		},
 		".github/workflows/release.yaml": {
 			"path": ".github/workflows/release.yaml",
 			"generator": "cicd:ReleaseWorkflow",
 			"source": "app:api",
-			"hash": "a75be6c0a208ec49fcae66e2a2763908ed4f95f9c6cfdeb2340a0e7eb85bb07d",
+			"hash": "261fe7f242c800f2baff81aa77a0105f4ba21869c11d6f8b3336d45ddc3fa0ee",
 			"scaffolded": false,
-			"generated_at": "2025-12-15T09:16:05.710992465Z"
+			"generated_at": "2026-12-16T08:46:27.834263086Z"
 		},
 		".github/workflows/server-maintenance.yaml": {
 			"path": ".github/workflows/server-maintenance.yaml",
@@ -142,9 +142,9 @@
 			"path": ".prettierignore",
 			"generator": "files:CodeStyle",
 			"source": "project",
-			"hash": "be358b5050cc5cb844b5c8c8de8ef8fd524e1ae32844c352d80c3a3b5851b136",
+			"hash": "dda3f98780f3be276f1c761bf4c279da037af42d25a60db09692a483918a38c8",
 			"scaffolded": false,
-			"generated_at": "2025-11-12T09:39:12.696655Z"
+			"generated_at": "2026-12-16T08:46:27.828958028Z"
 		},
 		".prettierrc": {
 			"path": ".prettierrc",
@@ -166,9 +166,9 @@
 			"path": "README.md",
 			"generator": "docs:Readme",
 			"source": "project",
-			"hash": "e8f101a3b06b3221567b3a49f44544c66a3efa26c53df7f749d7336c1e81160a",
+			"hash": "591f3b29de9a17dc30a580efbbdd10bc91d0bcfbad5627f115df5bb507391db3",
 			"scaffolded": false,
-			"generated_at": "2025-12-15T09:16:05.717099432Z"
+			"generated_at": "2026-12-16T08:46:27.837703678Z"
 		},
 		"api/.env": {
 			"path": "api/.env",
@@ -238,9 +238,9 @@
 			"path": "pnpm-workspace.yaml",
 			"generator": "files:PnpmWorkspace",
 			"source": "project",
-			"hash": "afb7a993279e0f7d56df3e78cbc2bdcccddf5bda0bdc44d9b6cd9e12a5ace00c",
+			"hash": "c56f4f46bf50e1df7e4b3db744c92474fffa4534de155cc4fbe1e31d29ad7faa",
 			"scaffolded": false,
-			"generated_at": "2025-11-12T09:39:12.699728Z"
+			"generated_at": "2026-12-16T08:46:27.83262297Z"
 		},
 		"web/.env": {
 			"path": "web/.env",
