@@ -1141,6 +1141,80 @@ func TestDefinition_ValidateUniqueNames(t *testing.T) {
 	}
 }
 
+func TestDefinition_ValidateDependsOn(t *testing.T) {
+	t.Parallel()
+
+	tt := map[string]struct {
+		input    *Definition
+		wantErrs []string
+	}{
+		"No deploy order": {
+			input: &Definition{
+				Apps: []App{{Name: "cms"}, {Name: "web"}},
+			},
+			wantErrs: []string{},
+		},
+		"Valid chain": {
+			input: &Definition{
+				Apps: []App{
+					{Name: "cms"},
+					{Name: "api", DependsOn: []string{"cms"}},
+					{Name: "web", DependsOn: []string{"cms", "api"}},
+				},
+			},
+			wantErrs: []string{},
+		},
+		"Unknown app": {
+			input: &Definition{
+				Apps: []App{
+					{Name: "web", DependsOn: []string{"cmz"}},
+				},
+			},
+			wantErrs: []string{`app "web": dependsOn references non-existent app "cmz"`},
+		},
+		"Self reference": {
+			input: &Definition{
+				Apps: []App{
+					{Name: "web", DependsOn: []string{"web"}},
+				},
+			},
+			wantErrs: []string{`app "web": dependsOn cannot reference itself`},
+		},
+		"Direct cycle": {
+			input: &Definition{
+				Apps: []App{
+					{Name: "cms", DependsOn: []string{"web"}},
+					{Name: "web", DependsOn: []string{"cms"}},
+				},
+			},
+			wantErrs: []string{"dependsOn has a cycle: cms -> web -> cms"},
+		},
+		"Indirect cycle": {
+			input: &Definition{
+				Apps: []App{
+					{Name: "cms", DependsOn: []string{"api"}},
+					{Name: "api", DependsOn: []string{"web"}},
+					{Name: "web", DependsOn: []string{"cms"}},
+				},
+			},
+			wantErrs: []string{"dependsOn has a cycle: cms -> api -> web -> cms"},
+		},
+	}
+
+	for name, test := range tt {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			errs := test.input.validateDependsOn()
+
+			require.Len(t, errs, len(test.wantErrs))
+			for i, wantErr := range test.wantErrs {
+				assert.Contains(t, errs[i].Error(), wantErr)
+			}
+		})
+	}
+}
+
 func TestDefinition_ValidateMonitors_IntervalValidation(t *testing.T) {
 	t.Parallel()
 

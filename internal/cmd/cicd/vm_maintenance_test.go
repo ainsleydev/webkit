@@ -116,6 +116,49 @@ func TestVMMaintenanceWorkflow(t *testing.T) {
 		assert.NotContains(t, content, "${{ vars._API_MAINTENANCE_PING_URL }}")
 	})
 
+	t.Run("Passes app health check settings", func(t *testing.T) {
+		t.Parallel()
+
+		appDef := &appdef.Definition{
+			Project: appdef.Project{
+				Name: "test-project",
+			},
+			Apps: []appdef.App{
+				{
+					Name:  "cms",
+					Title: "CMS",
+					Type:  appdef.AppTypePayload,
+					Build: appdef.Build{
+						Port:            3000,
+						HealthCheckPath: "/api/health",
+					},
+					Infra: appdef.Infra{
+						Provider: appdef.ResourceProviderDigitalOcean,
+						Type:     "vm",
+					},
+					Domains: []appdef.Domain{
+						{Name: "cms.example.com", Type: appdef.DomainTypePrimary},
+					},
+				},
+			},
+		}
+
+		input := setup(t, afero.NewMemMapFs(), appDef)
+
+		got := VMMaintenanceWorkflow(t.Context(), input)
+		require.NoError(t, got)
+
+		file, err := afero.ReadFile(input.FS, filepath.Join(workflowsPath, "server-maintenance.yaml"))
+		require.NoError(t, err)
+
+		err = validateGithubYaml(t, file, false)
+		assert.NoError(t, err)
+
+		content := string(file)
+		assert.Contains(t, content, "-e docker_port=3000")
+		assert.Contains(t, content, "-e health_check_path=/api/health")
+	})
+
 	t.Run("Hetzner VM App", func(t *testing.T) {
 		t.Parallel()
 

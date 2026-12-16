@@ -48,6 +48,8 @@ jobs:
             -e app_name={{ .Name }}
             -e domain={{ .PrimaryDomain }}
             -e admin_email={{ default "hello@ainsley.dev" (index .Infra.Config "admin_email") }}
+            -e docker_port={{ .Build.Port }}
+            -e health_check_path={{ .Build.HealthCheckPath }}
             -v
 
       - name: Ping Peekaping Heartbeat Monitor
@@ -62,7 +64,7 @@ jobs:
         uses: ./.github/actions/slack-notify
         with:
           title: 'Server Maintenance Failed - {{ .Title }}'
-          message: 'Weekly maintenance tasks failed for {{ .Title }}. Server updates may not have been applied.'
+          message: 'Weekly maintenance tasks failed for {{ .Title }}. Server updates may not have been applied, or the app did not come back up after them. Check the workflow logs.'
           status: 'failure'
           commit_sha: {{ ghExpr "github.sha" }}
           slack_bot_token: {{ ghSecret "ORG_SLACK_BOT_TOKEN" }}

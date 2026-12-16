@@ -47,6 +47,8 @@ jobs:
             -e app_name=cms
             -e domain=cms.my-website.com
             -e admin_email=hello@ainsley.dev
+            -e docker_port=3000
+            -e health_check_path=/
             -v
 
       - name: Ping Peekaping Heartbeat Monitor
@@ -61,7 +63,7 @@ jobs:
         uses: ./.github/actions/slack-notify
         with:
           title: 'Server Maintenance Failed - CMS'
-          message: 'Weekly maintenance tasks failed for CMS. Server updates may not have been applied.'
+          message: 'Weekly maintenance tasks failed for CMS. Server updates may not have been applied, or the app did not come back up after them. Check the workflow logs.'
           status: 'failure'
           commit_sha: ${{ github.sha }}
           slack_bot_token: ${{ secrets.ORG_SLACK_BOT_TOKEN }}

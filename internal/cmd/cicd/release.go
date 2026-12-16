@@ -3,6 +3,7 @@ package cicd
 import (
 	"context"
 	"path/filepath"
+	"slices"
 
 	"github.com/urfave/cli/v3"
 
@@ -45,6 +46,7 @@ func ReleaseWorkflow(_ context.Context, input cmdtools.CommandInput) error {
 		"Apps":             appsToRelease,
 		"TerraformVersion": infra.TerraformVersion,
 		"ProjectName":      appDef.Project.Name,
+		"DeployNeeds":      deployNeeds(appsToRelease),
 	}
 
 	// Track all apps as sources for this workflow.
@@ -54,4 +56,53 @@ func ReleaseWorkflow(_ context.Context, input cmdtools.CommandInput) error {
 	}
 
 	return input.Generator().Template(path, tpl, data, trackingOptions...)
+}
+
+// deployJobName returns the name of the release workflow job that deploys
+// the app, or an empty string when the workflow does not deploy it. It must
+// stay in step with the deploy job conditions in release.yaml.tmpl.
+func deployJobName(app appdef.App) string {
+	isDigitalOcean := app.Infra.Provider == appdef.ResourceProviderDigitalOcean
+	isHetzner := app.Infra.Provider == appdef.ResourceProviderHetzner
+
+	switch {
+	case isDigitalOcean && app.Infra.Type == "container":
+		return "deploy-app-" + app.Name
+	case (isDigitalOcean || isHetzner) && app.Infra.Type == "vm":
+		return "deploy-vm-" + app.Name
+	default:
+		return ""
+	}
+}
+
+// deployNeeds maps each released app's name to the deploy jobs it must wait
+// for, as declared by its dependsOn field. Apps without dependsOn are
+// left out, so they keep deploying in parallel.
+//
+// A dependency the workflow does not deploy (unknown, not released or with
+// no deploy job) is skipped, because there is no job to wait for. Unknown
+// names and cycles are reported by `webkit validate`.
+func deployNeeds(apps []appdef.App) map[string][]string {
+	jobs := make(map[string]string, len(apps))
+	for _, app := range apps {
+		if job := deployJobName(app); job != "" {
+			jobs[app.Name] = job
+		}
+	}
+
+	needs := make(map[string][]string)
+	for _, app := range apps {
+		if _, deployed := jobs[app.Name]; !deployed {
+			continue
+		}
+		for _, dep := range app.DependsOn {
+			job, deployed := jobs[dep]
+			if !deployed || dep == app.Name || slices.Contains(needs[app.Name], job) {
+				continue
+			}
+			needs[app.Name] = append(needs[app.Name], job)
+		}
+	}
+
+	return needs
 }

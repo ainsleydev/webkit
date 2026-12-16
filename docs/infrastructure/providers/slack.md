@@ -142,7 +142,7 @@ Status: ❌ Failed
 Triggered By: github-actions
 
 Details:
-Weekly maintenance tasks failed for Production Web. Server updates may not have been applied.
+Weekly maintenance tasks failed for Production Web. Server updates may not have been applied, or the app did not come back up after them. Check the workflow logs.
 
 [View Ansible Logs]
 ```

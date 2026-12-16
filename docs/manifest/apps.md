@@ -16,6 +16,7 @@ Apps are the core building blocks of your WebKit project. Each app represents a 
 | `environment` | Per-environment variables | No |
 | `commands` | Custom build/test/lint commands | No |
 | `monitoring` | Uptime monitoring settings | No |
+| `dependsOn` | Apps this app depends on, which deploy first | No |
 
 ## App types
 
@@ -470,6 +471,40 @@ Each app:
 - Has its own build and deployment pipeline
 - Can use different infrastructure providers
 - Shares resources defined in the manifest
+
+## Dependencies
+
+By default, every app deploys in parallel once its image is built. If an app depends on another at
+runtime, for example a front end that reads from a CMS, list it in `dependsOn`. The app then deploys
+only after the apps it depends on have deployed successfully:
+
+```json
+{
+  "apps": [
+    {
+      "name": "cms",
+      "type": "payload",
+      "path": "./cms",
+      "infra": { "provider": "digitalocean", "type": "vm" }
+    },
+    {
+      "name": "web",
+      "type": "svelte-kit",
+      "path": "./web",
+      "infra": { "provider": "digitalocean", "type": "container" },
+      "dependsOn": ["cms"]
+    }
+  ]
+}
+```
+
+This adds the CMS deploy job to the web deploy job's `needs` in the release workflow. If the CMS
+deploy fails, the web deploy is skipped.
+
+- Each entry must be the `name` of another app. `webkit validate` reports unknown names, self
+  references and cycles.
+- Apps that aren't deployed by the release workflow (release disabled, or no `vm` or `container`
+  infrastructure) are ignored, because there is no deploy job to wait for.
 
 ## Next steps
 

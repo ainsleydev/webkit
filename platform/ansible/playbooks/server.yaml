@@ -18,32 +18,18 @@
     # Configuration directory for webkit (must match role default)
     webkit_config_dir: '/etc/webkit'
 
-  # TODO (BUG):
-  # If the server updates it's packages then reboots,
-  # nginx will display a 502 whilst it updates Docker Swam again.
+  # Package upgrades and reboots are deliberately not run here. They live in
+  # playbooks/maintenance.yaml so that a release never reboots the server.
   pre_tasks:
     - name: Update apt package cache
       apt:
         update_cache: yes
         cache_valid_time: 3600
 
-    - name: Upgrade all packages
-      apt:
-        upgrade: dist
-      register: upgrade_result
-
     - name: Ensure python3-pip is installed
       apt:
         name: python3-pip
         state: present
-
-    - name: Reboot if kernel updated
-      reboot:
-        msg: 'Reboot initiated by Ansible due to package upgrade'
-        reboot_timeout: 600
-      when:
-        - upgrade_result.changed
-        - skip_reboot is not defined or not skip_reboot
 
   roles:
     - fail2ban
@@ -170,10 +156,17 @@
           parallelism: 1
           delay: 10s
           failure_action: rollback
+        # Restart on any exit with no attempt limit, so the app always comes
+        # back after a reboot or Docker daemon restart:
+        # - on-failure skips tasks that exited 0, and apps that exit 0 on
+        #   SIGTERM are left at 0/1 replicas when Docker stops them.
+        # - Once max_attempts is used up, Swarm stops restarting the task until
+        #   the service is next updated, so a few failed starts (for example
+        #   while the database is still unreachable) stop the app for good.
         restart_config:
-          condition: on-failure
+          condition: any
           delay: 5s
-          max_attempts: 3
+          max_attempts: 0
         publish:
           - target_port: '{{ docker_port | int }}'
             published_port: '{{ docker_port | int }}'
