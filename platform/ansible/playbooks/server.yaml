@@ -156,10 +156,17 @@
           parallelism: 1
           delay: 10s
           failure_action: rollback
+        # Restart on any exit with no attempt limit, so the app always comes
+        # back after a reboot or Docker daemon restart:
+        # - on-failure skips tasks that exited 0, and apps that exit 0 on
+        #   SIGTERM are left at 0/1 replicas when Docker stops them.
+        # - Once max_attempts is used up, Swarm stops restarting the task until
+        #   the service is next updated, so a few failed starts (for example
+        #   while the database is still unreachable) stop the app for good.
         restart_config:
-          condition: on-failure
+          condition: any
           delay: 5s
-          max_attempts: 3
+          max_attempts: 0
         publish:
           - target_port: '{{ docker_port | int }}'
             published_port: '{{ docker_port | int }}'
