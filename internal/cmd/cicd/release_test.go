@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"github.com/ainsleydev/webkit/internal/appdef"
 	"github.com/ainsleydev/webkit/pkg/util/ptr"
@@ -326,6 +327,82 @@ func TestReleaseWorkflow(t *testing.T) {
 		}
 	})
 
+	t.Run("Deploy order", func(t *testing.T) {
+		t.Parallel()
+
+		appDef := &appdef.Definition{
+			Project: appdef.Project{Name: "project"},
+			Apps: []appdef.App{
+				{
+					Name:  "cms",
+					Type:  appdef.AppTypePayload,
+					Path:  "cms",
+					Build: appdef.Build{Dockerfile: "Dockerfile"},
+					Infra: appdef.Infra{Provider: appdef.ResourceProviderDigitalOcean, Type: "vm"},
+				},
+				{
+					Name:      "web",
+					Type:      appdef.AppTypeSvelteKit,
+					Path:      "web",
+					Build:     appdef.Build{Dockerfile: "Dockerfile"},
+					Infra:     appdef.Infra{Provider: appdef.ResourceProviderDigitalOcean, Type: "container"},
+					DependsOn: []string{"cms"},
+				},
+				{
+					Name:      "api",
+					Type:      appdef.AppTypeGoLang,
+					Path:      "api",
+					Build:     appdef.Build{Dockerfile: "Dockerfile"},
+					Infra:     appdef.Infra{Provider: appdef.ResourceProviderHetzner, Type: "vm"},
+					DependsOn: []string{"web", "cms"},
+				},
+			},
+		}
+
+		input := setup(t, afero.NewMemMapFs(), appDef)
+
+		err := ReleaseWorkflow(t.Context(), input)
+		require.NoError(t, err)
+
+		file, err := afero.ReadFile(input.FS, filepath.Join(workflowsPath, "release.yaml"))
+		require.NoError(t, err)
+
+		err = validateGithubYaml(t, file, false)
+		require.NoError(t, err)
+
+		// needs may be a string or a list, so decode it loosely.
+		var workflow struct {
+			Jobs map[string]struct {
+				Needs any `yaml:"needs"`
+			} `yaml:"jobs"`
+		}
+		require.NoError(t, yaml.Unmarshal(file, &workflow))
+
+		t.Log("Apps without dependsOn keep the default needs")
+		{
+			assert.Equal(t,
+				[]any{"build-and-push", "setup-webkit", "terraform-apply-production"},
+				workflow.Jobs["deploy-vm-cms"].Needs,
+			)
+		}
+
+		t.Log("Container app waits for the VM app it depends on")
+		{
+			assert.Equal(t,
+				[]any{"build-and-push", "terraform-apply-production", "deploy-vm-cms"},
+				workflow.Jobs["deploy-app-web"].Needs,
+			)
+		}
+
+		t.Log("VM app waits for every app it depends on, in order")
+		{
+			assert.Equal(t,
+				[]any{"build-and-push", "setup-webkit", "terraform-apply-production", "deploy-app-web", "deploy-vm-cms"},
+				workflow.Jobs["deploy-vm-api"].Needs,
+			)
+		}
+	})
+
 	t.Run("FS Failure", func(t *testing.T) {
 		t.Parallel()
 
@@ -474,4 +551,75 @@ func TestReleaseWorkflow(t *testing.T) {
 			assert.Contains(t, content, "needs: [build-and-push, terraform-apply-production]")
 		}
 	})
+}
+
+func TestDeployNeeds(t *testing.T) {
+	t.Parallel()
+
+	var (
+		cmsVM = appdef.App{
+			Name:  "cms",
+			Infra: appdef.Infra{Provider: appdef.ResourceProviderDigitalOcean, Type: "vm"},
+		}
+		webContainer = appdef.App{
+			Name:  "web",
+			Infra: appdef.Infra{Provider: appdef.ResourceProviderDigitalOcean, Type: "container"},
+		}
+		apiHetzner = appdef.App{
+			Name:  "api",
+			Infra: appdef.Infra{Provider: appdef.ResourceProviderHetzner, Type: "vm"},
+		}
+		noInfra = appdef.App{Name: "worker"}
+	)
+
+	dependsOn := func(app appdef.App, deps ...string) appdef.App {
+		app.DependsOn = deps
+		return app
+	}
+
+	tt := map[string]struct {
+		input []appdef.App
+		want  map[string][]string
+	}{
+		"No deploy order keeps apps in parallel": {
+			input: []appdef.App{cmsVM, webContainer, apiHetzner},
+			want:  map[string][]string{},
+		},
+		"Container after VM": {
+			input: []appdef.App{cmsVM, dependsOn(webContainer, "cms")},
+			want:  map[string][]string{"web": {"deploy-vm-cms"}},
+		},
+		"Hetzner VM after container": {
+			input: []appdef.App{webContainer, dependsOn(apiHetzner, "web")},
+			want:  map[string][]string{"api": {"deploy-app-web"}},
+		},
+		"Multiple dependencies keep order and drop duplicates": {
+			input: []appdef.App{cmsVM, webContainer, dependsOn(apiHetzner, "web", "cms", "web")},
+			want:  map[string][]string{"api": {"deploy-app-web", "deploy-vm-cms"}},
+		},
+		"Dependency without a deploy job is skipped": {
+			input: []appdef.App{noInfra, dependsOn(webContainer, "worker")},
+			want:  map[string][]string{},
+		},
+		"Dependency not being released is skipped": {
+			input: []appdef.App{dependsOn(webContainer, "cms")},
+			want:  map[string][]string{},
+		},
+		"Self reference is skipped": {
+			input: []appdef.App{dependsOn(webContainer, "web")},
+			want:  map[string][]string{},
+		},
+		"App without a deploy job gets no needs": {
+			input: []appdef.App{cmsVM, dependsOn(noInfra, "cms")},
+			want:  map[string][]string{},
+		},
+	}
+
+	for name, test := range tt {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := deployNeeds(test.input)
+			assert.Equal(t, test.want, got)
+		})
+	}
 }

@@ -263,7 +263,7 @@ jobs:
   # Deploy Web to DigitalOcean App Platform
   deploy-app-web:
     runs-on: ubuntu-latest
-    needs: [build-and-push, terraform-apply-production]
+    needs: [build-and-push, terraform-apply-production, deploy-vm-cms]
     environment:
       name: production-web
     steps:

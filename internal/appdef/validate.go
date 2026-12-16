@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -38,6 +39,7 @@ func (d *Definition) Validate(fs afero.Fs) []error {
 	errs = append(errs, d.validateTerraformManagedVMs()...)
 	errs = append(errs, d.validateEnvReferences()...)
 	errs = append(errs, d.validateMonitors()...)
+	errs = append(errs, d.validateDependsOn()...)
 
 	// Return nil if no errors
 	if len(errs) == 0 {
@@ -300,6 +302,69 @@ func (d *Definition) validateMonitors() []error {
 				monitor.Name,
 				err,
 			))
+		}
+	}
+
+	return errs
+}
+
+// validateDependsOn ensures that every dependsOn entry names another app
+// and that the dependencies have no cycles. A cycle would produce a release
+// workflow that GitHub Actions refuses to run.
+func (d *Definition) validateDependsOn() []error {
+	var errs []error
+
+	apps := make(map[string]App, len(d.Apps))
+	for _, app := range d.Apps {
+		apps[app.Name] = app
+	}
+
+	for _, app := range d.Apps {
+		for _, dep := range app.DependsOn {
+			if dep == app.Name {
+				errs = append(errs, fmt.Errorf("app %q: dependsOn cannot reference itself", app.Name))
+				continue
+			}
+			if _, exists := apps[dep]; !exists {
+				errs = append(errs, fmt.Errorf("app %q: dependsOn references non-existent app %q", app.Name, dep))
+			}
+		}
+	}
+
+	const (
+		unvisited = iota
+		visiting
+		visited
+	)
+
+	state := make(map[string]int, len(apps))
+	var path []string
+
+	var visit func(name string)
+	visit = func(name string) {
+		state[name] = visiting
+		path = append(path, name)
+
+		for _, dep := range apps[name].DependsOn {
+			if _, exists := apps[dep]; !exists || dep == name {
+				continue // Reported above.
+			}
+			switch state[dep] {
+			case visiting:
+				cycle := append(slices.Clone(path[slices.Index(path, dep):]), dep)
+				errs = append(errs, fmt.Errorf("dependsOn has a cycle: %s", strings.Join(cycle, " -> ")))
+			case unvisited:
+				visit(dep)
+			}
+		}
+
+		path = path[:len(path)-1]
+		state[name] = visited
+	}
+
+	for _, app := range d.Apps {
+		if state[app.Name] == unvisited {
+			visit(app.Name)
 		}
 	}
 

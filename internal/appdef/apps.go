@@ -27,6 +27,7 @@ type (
 		UsesNPM          *bool       `json:"usesNPM" description:"Whether this app should be included in the pnpm workspace (auto-detected if not set)"`
 		TerraformManaged *bool       `json:"terraformManaged,omitempty" description:"Whether this app's infrastructure is managed by Terraform (defaults to true)"`
 		Domains          []Domain    `json:"domains,omitzero" description:"Domain configurations for accessing this app"`
+		DependsOn        []string    `json:"dependsOn,omitempty" description:"Names of apps this app depends on. They deploy first, and this app deploys only once they succeed (defaults to none, so apps deploy in parallel)"`
 		Toolset
 	}
 	// Build defines Docker build configuration for containerised applications.

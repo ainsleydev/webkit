@@ -1,6 +1,6 @@
 {
 	"version": "v0.14.3",
-	"generated_at": "2026-12-16T08:46:37.426045706Z",
+	"generated_at": "2026-12-16T08:49:27.465140202Z",
 	"files": {
 		"./turbo.json": {
 			"path": "./turbo.json",
@@ -118,9 +118,9 @@
 			"path": ".github/workflows/release.yaml",
 			"generator": "cicd:ReleaseWorkflow",
 			"source": "app:api",
-			"hash": "261fe7f242c800f2baff81aa77a0105f4ba21869c11d6f8b3336d45ddc3fa0ee",
+			"hash": "ca0cfd0169e9635e2aeff65a8de1401d9c21cbc7d2bac67daa91da4ef069c72c",
 			"scaffolded": false,
-			"generated_at": "2026-12-16T08:46:27.834263086Z"
+			"generated_at": "2026-12-16T08:49:27.460568854Z"
 		},
 		".github/workflows/server-maintenance.yaml": {
 			"path": ".github/workflows/server-maintenance.yaml",

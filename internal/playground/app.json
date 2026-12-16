@@ -177,6 +177,9 @@
 			},
 			"monitoring": true,
 			"usesNPM": null,
+			"dependsOn": [
+				"cms"
+			],
 			"commands": {
 				"build": {"command": "pnpm build"},
 				"format": {"command": "pnpm format"},

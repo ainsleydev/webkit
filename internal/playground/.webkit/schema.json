@@ -61,6 +61,13 @@
 					"description": "Custom commands for linting, testing, formatting, and building",
 					"type": "object"
 				},
+				"dependsOn": {
+					"description": "Names of apps this app depends on. They deploy first, and this app deploys only once they succeed (defaults to none, so apps deploy in parallel)",
+					"items": {
+						"type": "string"
+					},
+					"type": "array"
+				},
 				"description": {
 					"description": "Brief description of the app's purpose and functionality",
 					"type": "string"
