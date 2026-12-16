@@ -1,6 +1,6 @@
 {
 	"version": "v0.14.3",
-	"generated_at": "2026-12-16T08:46:27.839321582Z",
+	"generated_at": "2026-12-16T08:46:37.426045706Z",
 	"files": {
 		"./turbo.json": {
 			"path": "./turbo.json",
@@ -126,9 +126,9 @@
 			"path": ".github/workflows/server-maintenance.yaml",
 			"generator": "cicd:VMMaintenanceWorkflow",
 			"source": "app:cms",
-			"hash": "dfecbc474f4797f9c00555550231c99f7298be2230f9487d729de95be4bb37ae",
+			"hash": "95f9db7605ed143717036cc5142ff8c9ffcf1663ea26ac487472c3419bd20593",
 			"scaffolded": false,
-			"generated_at": "2025-11-24T19:50:05.382543Z"
+			"generated_at": "2026-12-16T08:46:37.423200516Z"
 		},
 		".gitignore": {
 			"path": ".gitignore",

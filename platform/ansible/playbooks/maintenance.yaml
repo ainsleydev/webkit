@@ -6,6 +6,9 @@
     # domain: from app.PrimaryDomain
     # app_name: from app.Name
     # admin_email: from app.Infra.Config.admin_email (defaults to hello@ainsley.dev)
+    # docker_port: from app.Build.Port
+    # health_check_path: from app.Build.HealthCheckPath (defaults to /)
+    # skip_reboot: optional, set to true to never reboot (pending reboots are still reported)
     disk_usage_threshold: 80
     webkit_config_dir: '/etc/webkit'
 
@@ -18,7 +21,7 @@
         update_cache: yes
         cache_valid_time: 0
 
-    - name: Upgrade all packages (skip reboot)
+    - name: Upgrade all packages
       apt:
         upgrade: dist
         autoremove: yes
@@ -28,6 +31,105 @@
     - name: Display packages upgraded
       debug:
         msg: "Packages upgraded: {{ upgrade_result.changed }}"
+
+    # ========================================
+    # Reboot (only when the OS says it is needed)
+    # ========================================
+    # Ubuntu writes /var/run/reboot-required when an upgraded package (such as
+    # the kernel or libc) needs a reboot. An upgrade alone is not a reason to
+    # reboot.
+    - name: Check if a reboot is required
+      stat:
+        path: /var/run/reboot-required
+      register: reboot_required
+
+    - name: List packages that require a reboot
+      command: cat /var/run/reboot-required.pkgs
+      register: reboot_required_pkgs
+      changed_when: false
+      failed_when: false
+      when: reboot_required.stat.exists
+
+    - name: Display reboot status
+      debug:
+        msg: >-
+          Reboot required: {{ reboot_required.stat.exists }}
+          {{ '(' ~ (reboot_required_pkgs.stdout_lines | default([]) | join(', ')) ~ ')' if reboot_required.stat.exists else '' }}
+
+    - name: Reboot because packages require it
+      reboot:
+        msg: 'Reboot initiated by Ansible maintenance: /var/run/reboot-required exists'
+        reboot_timeout: 600
+      register: reboot_result
+      when:
+        - reboot_required.stat.exists
+        - not (skip_reboot | default(false) | bool)
+
+    # ========================================
+    # Application Health Check
+    # ========================================
+    # Runs after every upgrade, not only after a reboot, because upgrading
+    # Docker restarts the daemon, which stops the app's container as well.
+    - name: Ensure the app port is known
+      assert:
+        that:
+          - docker_port is defined
+          - docker_port | string | length > 0
+        fail_msg: >-
+          docker_port is not set, so maintenance cannot check that the app is
+          back up. Run `webkit update` to regenerate the server-maintenance
+          workflow.
+
+    - name: Wait for the app to respond on localhost
+      block:
+        - name: Check if app is responding
+          uri:
+            url: 'http://localhost:{{ docker_port }}{{ health_check_path | default("/") }}'
+            method: GET
+            status_code: 200
+          register: app_health
+          retries: 60
+          delay: 5
+          until: app_health.status == 200
+
+      rescue:
+        - name: Capture Docker Swarm service state
+          shell: |
+            docker service ls
+            for service in $(docker service ls -q); do
+              docker service ps "$service" --no-trunc
+            done
+          register: swarm_state
+          changed_when: false
+          failed_when: false
+
+        - name: Capture Docker service logs
+          shell: |
+            for service in $(docker service ls -q); do
+              docker service logs "$service" --tail 100 2>&1
+            done
+          register: swarm_logs
+          changed_when: false
+          failed_when: false
+
+        - name: Display Docker Swarm diagnostics
+          debug:
+            msg: |
+              Docker Swarm services:
+              {{ swarm_state.stdout }}
+              {{ swarm_state.stderr }}
+
+              Docker service logs (last 100 lines per service):
+              {{ swarm_logs.stdout }}
+
+        - name: Fail maintenance because the app is down
+          fail:
+            msg: |
+              The app did not respond on http://localhost:{{ docker_port }}{{ health_check_path | default("/") }} within 5 minutes
+              of maintenance{{ ' (the server was rebooted)' if reboot_result is not skipped and reboot_result.rebooted | default(false) else '' }}.
+              The site is probably serving 502s. Check the Docker Swarm diagnostics above.
+              If the service shows 0/1 replicas with a "Complete" or "Failed" task, Swarm has
+              stopped restarting it. Start it again with: docker service update --force <service>
 
     # ========================================
     # Certbot Certificate Renewal
@@ -287,6 +389,8 @@
           Server Maintenance Summary for {{ app_name }}
           ========================================
           - System updates: {{ 'Applied' if upgrade_result.changed else 'No updates needed' }}
+          - Reboot: {{ 'Rebooted' if reboot_result is not skipped and reboot_result.rebooted | default(false) else ('Required but skipped' if reboot_required.stat.exists else 'Not required') }}
+          - App health: Responding on port {{ docker_port }}
           - SSL certificates: {{ 'Renewed' if certbot_renew_result.changed else 'Up to date' }}
           - Disk usage: {{ disk_usage.stdout }}%
           - Memory usage: {{ memory_usage.stdout }}

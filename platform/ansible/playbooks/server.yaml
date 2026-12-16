@@ -18,32 +18,18 @@
     # Configuration directory for webkit (must match role default)
     webkit_config_dir: '/etc/webkit'
 
-  # TODO (BUG):
-  # If the server updates it's packages then reboots,
-  # nginx will display a 502 whilst it updates Docker Swam again.
+  # Package upgrades and reboots are deliberately not run here. They live in
+  # playbooks/maintenance.yaml so that a release never reboots the server.
   pre_tasks:
     - name: Update apt package cache
       apt:
         update_cache: yes
         cache_valid_time: 3600
 
-    - name: Upgrade all packages
-      apt:
-        upgrade: dist
-      register: upgrade_result
-
     - name: Ensure python3-pip is installed
       apt:
         name: python3-pip
         state: present
-
-    - name: Reboot if kernel updated
-      reboot:
-        msg: 'Reboot initiated by Ansible due to package upgrade'
-        reboot_timeout: 600
-      when:
-        - upgrade_result.changed
-        - skip_reboot is not defined or not skip_reboot
 
   roles:
     - fail2ban
