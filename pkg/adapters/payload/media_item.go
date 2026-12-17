@@ -3,7 +3,10 @@ package payload
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"path"
 	"sort"
+	"strings"
 
 	"github.com/ainsleydev/webkit/pkg/util/ptr"
 
@@ -47,6 +50,22 @@ type Media struct {
 	// RawJSON is the raw byte slice of the block, which can be used to decode
 	// the block into a specific type.
 	RawJSON json.RawMessage `json:"-"`
+}
+
+// isSVG reports whether the media item is an SVG, using the MIME type
+// and falling back to the file extension of the filename or URL.
+func (m *Media) isSVG() bool {
+	if strings.EqualFold(m.MimeType, "image/svg+xml") {
+		return true
+	}
+	name := m.Filename
+	if name == "" {
+		name = m.URL
+		if u, err := url.Parse(m.URL); err == nil {
+			name = u.Path
+		}
+	}
+	return strings.EqualFold(path.Ext(name), ".svg")
 }
 
 // MediaSizes defines a dictionary of media sizes by size name

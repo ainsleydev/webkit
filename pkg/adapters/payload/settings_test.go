@@ -3,11 +3,13 @@ package payload
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"testing"
 
 	"github.com/ainsleyclark/go-payloadcms"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/ainsleydev/webkit/pkg/cache"
 	"github.com/ainsleydev/webkit/pkg/markup"
@@ -232,6 +234,38 @@ func TestFormat(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got := test.input.Format()
 			assert.Equal(t, test.want, got)
+		})
+	}
+}
+
+func TestStreetAddress(t *testing.T) {
+	tt := map[string]struct {
+		input SettingsAddress
+		want  string
+	}{
+		"Both Lines": {
+			input: SettingsAddress{
+				Line1:    ptr.StringPtr("71-75 Shelton Street"),
+				Line2:    ptr.StringPtr("Covent Garden"),
+				City:     ptr.StringPtr("London"),
+				Country:  ptr.StringPtr("United Kingdom"),
+				Postcode: ptr.StringPtr("WC2H 9JQ"),
+			},
+			want: "71-75 Shelton Street, Covent Garden",
+		},
+		"Line 1 Only": {
+			input: SettingsAddress{Line1: ptr.StringPtr("71-75 Shelton Street"), Line2: ptr.StringPtr("")},
+			want:  "71-75 Shelton Street",
+		},
+		"No Lines": {
+			input: SettingsAddress{City: ptr.StringPtr("London")},
+			want:  "",
+		},
+	}
+
+	for name, test := range tt {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, test.want, test.input.StreetAddress())
 		})
 	}
 }
@@ -476,7 +510,7 @@ func TestSettings_MarkupSchemaOrganisation(t *testing.T) {
 			input: Settings{
 				SiteName: ptr.StringPtr("Site"),
 				TagLine:  ptr.StringPtr("TagLine\nNew Line"),
-				Logo:     &Media{URL: "https://example.com/logo.png"},
+				Logo:     &Media{URL: "https://example.com/logo.png", MimeType: "image/png"},
 				Social: &SettingsSocial{
 					Facebook:  ptr.StringPtr("https://facebook.com/example"),
 					Instagram: ptr.StringPtr("https://instagram.com/example"),
@@ -497,7 +531,7 @@ func TestSettings_MarkupSchemaOrganisation(t *testing.T) {
 			want: schemaorg.Organisation{
 				ID:          url,
 				URL:         url,
-				LegalName:   "Site",
+				Name:        "Site",
 				Description: "TagLine New Line",
 				Logo:        "https://example.com/logo.png",
 				SameAs: []string{
@@ -508,12 +542,58 @@ func TestSettings_MarkupSchemaOrganisation(t *testing.T) {
 					"https://x.com/example",
 					"https://youtube.com/example",
 				},
-				Address: schemaorg.Address{
-					StreetAddress: "Line 1, Line 2, City, State, Country, 12345",
+				Address: &schemaorg.Address{
+					StreetAddress: "Line 1, Line 2",
 					Locality:      "City",
 					Region:        "State",
 					Country:       "Country",
 					PostalCode:    "12345",
+				},
+			},
+		},
+		"Site Name Sets Name Not Legal Name": {
+			input: Settings{SiteName: ptr.StringPtr("Seek Scuba")},
+			want: schemaorg.Organisation{
+				ID:   url,
+				URL:  url,
+				Name: "Seek Scuba",
+			},
+		},
+		"SVG Logo By Mime Type": {
+			input: Settings{
+				Logo: &Media{URL: "https://example.com/logo", MimeType: "image/svg+xml"},
+			},
+			want: schemaorg.Organisation{ID: url, URL: url},
+		},
+		"SVG Logo By Extension": {
+			input: Settings{
+				Logo: &Media{URL: "https://example.com/logo.SVG?v=1"},
+			},
+			want: schemaorg.Organisation{ID: url, URL: url},
+		},
+		"Empty Logo URL": {
+			input: Settings{Logo: &Media{MimeType: "image/png"}},
+			want:  schemaorg.Organisation{ID: url, URL: url},
+		},
+		"Empty Address": {
+			input: Settings{
+				Address: &SettingsAddress{Line1: ptr.StringPtr("")},
+			},
+			want: schemaorg.Organisation{ID: url, URL: url},
+		},
+		"Address Without Street Lines": {
+			input: Settings{
+				Address: &SettingsAddress{
+					City:     ptr.StringPtr("London"),
+					Postcode: ptr.StringPtr("WC2H 9JQ"),
+				},
+			},
+			want: schemaorg.Organisation{
+				ID:  url,
+				URL: url,
+				Address: &schemaorg.Address{
+					Locality:   "London",
+					PostalCode: "WC2H 9JQ",
 				},
 			},
 		},
@@ -524,6 +604,92 @@ func TestSettings_MarkupSchemaOrganisation(t *testing.T) {
 			t.Parallel()
 			got := test.input.SchemaOrganisation(url)
 			assert.Equal(t, &test.want, got)
+		})
+	}
+}
+
+func TestSettings_MarkupSchemaOrganisation_JSON(t *testing.T) {
+	t.Parallel()
+
+	t.Run("Settings Fixture", func(t *testing.T) {
+		t.Parallel()
+		s := Settings{
+			SiteName: ptr.StringPtr("Seek Scuba"),
+			TagLine:  ptr.StringPtr("Discover, Seek, Dive"),
+			Logo:     &Media{URL: "https://seekscuba.com/logo.png", MimeType: "image/png"},
+			Social: &SettingsSocial{
+				Facebook: ptr.StringPtr("https://facebook.com/seekscuba"),
+			},
+			Address: &SettingsAddress{
+				Line1:    ptr.StringPtr("ainsley.dev LTD, 71-75 Shelton Street"),
+				Line2:    ptr.StringPtr("Covent Garden"),
+				City:     ptr.StringPtr("London"),
+				Country:  ptr.StringPtr("United Kingdom"),
+				Postcode: ptr.StringPtr("WC2H 9JQ"),
+			},
+		}
+		got, err := json.Marshal(s.SchemaOrganisation("https://seekscuba.com"))
+		require.NoError(t, err)
+		assert.JSONEq(t, `{
+			"@context": "https://schema.org",
+			"@type": "Organization",
+			"@id": "https://seekscuba.com",
+			"url": "https://seekscuba.com",
+			"name": "Seek Scuba",
+			"description": "Discover, Seek, Dive",
+			"logo": "https://seekscuba.com/logo.png",
+			"sameAs": ["https://facebook.com/seekscuba"],
+			"address": {
+				"@type": "PostalAddress",
+				"streetAddress": "ainsley.dev LTD, 71-75 Shelton Street, Covent Garden",
+				"addressLocality": "London",
+				"addressCountry": "GB",
+				"postalCode": "WC2H 9JQ"
+			}
+		}`, string(got))
+	})
+
+	t.Run("Empty Fields Omitted", func(t *testing.T) {
+		t.Parallel()
+		s := Settings{
+			SiteName: ptr.StringPtr("Seek Scuba"),
+			Logo:     &Media{URL: "https://example.com/logo.svg", MimeType: "image/svg+xml"},
+		}
+		got, err := json.Marshal(s.SchemaOrganisation("https://example.com"))
+		require.NoError(t, err)
+		assert.JSONEq(t, `{
+			"@context": "https://schema.org",
+			"@type": "Organization",
+			"@id": "https://example.com",
+			"url": "https://example.com",
+			"name": "Seek Scuba"
+		}`, string(got))
+	})
+}
+
+func TestCountryCode(t *testing.T) {
+	t.Parallel()
+
+	tt := map[string]string{
+		"":                "",
+		"  ":              "",
+		"GB":              "GB",
+		"gb":              "GB",
+		"UK":              "GB",
+		"GBR":             "GB",
+		"fr":              "FR",
+		"United Kingdom":  "GB",
+		" united states ": "US",
+		"France":          "FR",
+		"Germany":         "DE",
+		"EU":              "EU",
+		"Atlantis":        "Atlantis",
+	}
+
+	for input, want := range tt {
+		t.Run(input, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, want, countryCode(input))
 		})
 	}
 }
