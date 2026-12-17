@@ -57,7 +57,7 @@ var props = HeadProps{
 			"https://twitter.com/example",
 			"https://linkedin.com/company/example",
 		},
-		Address: schemaorg.Address{
+		Address: &schemaorg.Address{
 			StreetAddress: "123 Sample St",
 			Locality:      "Sample City",
 			Region:        "Sample State",

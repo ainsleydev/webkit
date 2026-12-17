@@ -39,15 +39,18 @@ type Organisation struct {
 	ID string `json:"@id"`
 	// Full URL
 	URL string `json:"url"`
-	// The legal name of the organisation
-	LegalName string `json:"legalName"`
+	// The name of the organisation, usually the site name.
+	Name string `json:"name,omitempty"`
+	// The registered, legal name of the organisation (if different from Name).
+	LegalName string `json:"legalName,omitempty"`
 	// A description of the organisation, can be the same as the tagline.
-	Description string `json:"description"`
-	// Full URL, no SVGs
-	Logo string `json:"logo"`
+	Description string `json:"description,omitempty"`
+	// Full URL to a raster image (no SVGs).
+	Logo string `json:"logo,omitempty"`
 	// An array of full social media URLs
-	SameAs  []string `json:"sameAs"`
-	Address Address  `json:"address"`
+	SameAs []string `json:"sameAs,omitempty"`
+	// The postal address of the organisation, nil to omit.
+	Address *Address `json:"address,omitempty"`
 }
 
 // MarshalJSON implements the json.Marshaler interface to generate
@@ -60,7 +63,7 @@ func (s *Organisation) MarshalJSON() ([]byte, error) {
 		*Alias
 	}{
 		Context: Context,
-		Type:    "Organisation",
+		Type:    "Organization",
 		Alias:   (*Alias)(s),
 	})
 }

@@ -7,11 +7,14 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ainsleyclark/go-payloadcms"
 	"github.com/goccy/go-json"
 	"github.com/perimeterx/marshmallow"
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
 
 	"github.com/ainsleydev/webkit/pkg/cache"
 	"github.com/ainsleydev/webkit/pkg/markup"
@@ -174,6 +177,18 @@ func (a SettingsAddress) Format() string {
 	return strings.Join(parts, ", ")
 }
 
+// StreetAddress returns the first and second lines of the address
+// as a comma-delimited string, excluding nil or empty fields.
+func (a SettingsAddress) StreetAddress() string {
+	var parts []string
+	for _, field := range []*string{a.Line1, a.Line2} {
+		if field != nil && *field != "" {
+			parts = append(parts, *field)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
 // StringArray returns the social media links as an array of strings.
 func (s SettingsSocial) StringArray() []string {
 	var parts []string
@@ -260,14 +275,14 @@ func (s *Settings) SchemaOrganisation(url string) *schemaorg.Organisation {
 	}
 
 	if stringutil.IsNotEmpty(s.SiteName) {
-		org.LegalName = *s.SiteName
+		org.Name = *s.SiteName
 	}
 
 	if stringutil.IsNotEmpty(s.TagLine) {
 		org.Description = strings.ReplaceAll(*s.TagLine, "\n", " ")
 	}
 
-	if s.Logo != nil {
+	if s.Logo != nil && s.Logo.URL != "" && !s.Logo.isSVG() {
 		org.Logo = s.Logo.URL
 	}
 
@@ -275,15 +290,55 @@ func (s *Settings) SchemaOrganisation(url string) *schemaorg.Organisation {
 		org.SameAs = s.Social.StringArray()
 	}
 
-	if s.Address != nil {
-		org.Address = schemaorg.Address{
-			StreetAddress: s.Address.Format(),
+	if s.Address != nil && s.Address.Format() != "" {
+		org.Address = &schemaorg.Address{
+			StreetAddress: s.Address.StreetAddress(),
 			Locality:      ptr.String(s.Address.City),
 			Region:        ptr.String(s.Address.County),
-			Country:       ptr.String(s.Address.Country),
+			Country:       countryCode(ptr.String(s.Address.Country)),
 			PostalCode:    ptr.String(s.Address.Postcode),
 		}
 	}
 
 	return &org
 }
+
+// countryCode returns the two-letter ISO 3166-1 alpha-2 code for the
+// given country, which can be a code (e.g. "uk", "GBR") or an English
+// country name (e.g. "United Kingdom"). If the country can't be
+// resolved, the input is returned unchanged as schema.org also
+// accepts the country name as text.
+func countryCode(country string) string {
+	country = strings.TrimSpace(country)
+	if country == "" {
+		return ""
+	}
+	if r, err := language.ParseRegion(country); err == nil {
+		if r = r.Canonicalize(); r.IsCountry() {
+			return r.String()
+		}
+	}
+	if code, ok := countryNames()[strings.ToLower(country)]; ok {
+		return code
+	}
+	return country
+}
+
+// countryNames lazily builds a lookup of lowercase English country
+// names to their ISO 3166-1 alpha-2 codes.
+var countryNames = sync.OnceValue(func() map[string]string {
+	names := make(map[string]string)
+	regions := display.English.Regions()
+	for a := 'A'; a <= 'Z'; a++ {
+		for b := 'A'; b <= 'Z'; b++ {
+			r, err := language.ParseRegion(string([]rune{a, b}))
+			if err != nil || !r.IsCountry() || r.Canonicalize() != r {
+				continue
+			}
+			if name := regions.Name(r); name != "" {
+				names[strings.ToLower(name)] = r.String()
+			}
+		}
+	}
+	return names
+})
