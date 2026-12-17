@@ -9,8 +9,12 @@ terraform {
 
   required_providers {
     digitalocean = {
-      source  = "digitalocean/digitalocean"
-      version = "~> 2.0"
+      source = "digitalocean/digitalocean"
+      # v2.112.0 panics reading digitalocean_database_connection_pool
+      # (buildDBConnectionURI asserts a nil "engine" to string). Lift the
+      # upper bound once a fixed release is out: init runs with -upgrade,
+      # so a broken release reaches every project immediately.
+      version = ">= 2.0, < 2.112.0"
     }
     hcloud = {
       source  = "hetznercloud/hcloud"
