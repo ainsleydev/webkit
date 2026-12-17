@@ -47,6 +47,9 @@ runs:
         # Fail on errors, undefined vars, and fail if any part of a pipe fails
         set -euo pipefail
 
+        # Count and cut the message in characters, not bytes.
+        export LC_ALL=C.UTF-8
+
         # Determine colour based on status
         case "$STATUS" in
           success)
@@ -72,6 +75,19 @@ runs:
         # Convert \n escape sequences to actual newlines for proper Slack rendering
         # This handles both literal \n from YAML and actual newlines from command output
         MESSAGE_FORMATTED=$(printf '%b' "$MESSAGE")
+
+        # Slack rejects section text over 3000 characters, so long messages
+        # (such as Terraform plan output) are cut down to fit.
+        MAX_MESSAGE_LENGTH=2800
+        if [ "${#MESSAGE_FORMATTED}" -gt "$MAX_MESSAGE_LENGTH" ]; then
+          MESSAGE_FORMATTED="${MESSAGE_FORMATTED:0:$MAX_MESSAGE_LENGTH}"
+          # Close a code block that the cut left open.
+          FENCES=$(grep -o '```' <<< "$MESSAGE_FORMATTED" | wc -l || true)
+          if [ $((FENCES % 2)) -eq 1 ]; then
+            MESSAGE_FORMATTED+=$'\n```'
+          fi
+          MESSAGE_FORMATTED+=$'\n_Truncated, see the workflow for the full output._'
+        fi
 
         # Build Slack message with Block Kit using jq for proper JSON escaping
         if [ -n "$COMMIT_SHA" ]; then
@@ -194,13 +210,17 @@ runs:
             ]
           }')
 
-        # Send to Slack
-        RESPONSE=$(curl -X POST https://slack.com/api/chat.postMessage \
+        # Send to Slack. A notification failing must never fail the job it
+        # reports on (e.g. blocking a release), so errors are warnings.
+        if ! RESPONSE=$(curl -X POST https://slack.com/api/chat.postMessage \
           -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" \
           -H "Content-Type: application/json; charset=utf-8" \
           -d "${PAYLOAD}" \
           -w "\n%{http_code}" \
-          -s)
+          -s); then
+          echo "::warning title=Slack notification::Failed to reach the Slack API"
+          exit 0
+        fi
 
         # Extract HTTP status code and response body
         HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
@@ -208,16 +228,16 @@ runs:
 
         # Check if the request was successful
         if [ "$HTTP_CODE" != "200" ]; then
-          echo "Error: Failed to send Slack notification (HTTP ${HTTP_CODE})"
+          echo "::warning title=Slack notification::Failed to send Slack notification (HTTP ${HTTP_CODE})"
           echo "Response: ${RESPONSE_BODY}"
-          exit 1
+          exit 0
         fi
 
         # Check if Slack API returned ok: true
         if ! echo "$RESPONSE_BODY" | grep -q '"ok":true'; then
-          echo "Error: Slack API returned an error"
+          echo "::warning title=Slack notification::Slack API returned an error"
           echo "Response: ${RESPONSE_BODY}"
-          exit 1
+          exit 0
         fi
 
         echo "✓ Slack notification sent successfully"

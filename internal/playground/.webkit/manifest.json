@@ -78,9 +78,9 @@
 			"path": ".github/actions/slack-notify/action.yaml",
 			"generator": "cicd:ActionTemplates",
 			"source": "project",
-			"hash": "9a2e3e138db450b2890e3bb01d5285f61659ca762d072eb2e6823c22c98aa1ab",
+			"hash": "2b5fe470610a478f675a574852129ded4c0179f4092c48b6ffb8848f182023a7",
 			"scaffolded": false,
-			"generated_at": "2025-11-16T17:58:36.235035Z"
+			"generated_at": "2026-12-17T06:49:18.18017Z"
 		},
 		".github/dependabot.yaml": {
 			"path": ".github/dependabot.yaml",
