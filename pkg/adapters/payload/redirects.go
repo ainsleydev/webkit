@@ -65,9 +65,11 @@ func redirectMiddleware(client *payloadcms.Client, store cache.Store) webkit.Plu
 			err := store.Get(ctx, redirectCacheKey, &redirects)
 			if err != nil {
 				lr := payloadcms.ListResponse[redirect]{}
-				_, err := client.Collections.List(ctx, CollectionRedirects, payloadcms.ListParams{
-					Limit: payloadcms.AllItems,
-				}, &lr)
+				// ListParams drops a limit of 0 when encoding, which makes Payload fall
+				// back to its default of 10 documents, so it's set as a query parameter.
+				_, err := client.Collections.List(ctx, CollectionRedirects, payloadcms.ListParams{}, &lr,
+					payloadcms.WithQueryParam("limit", strconv.Itoa(payloadcms.AllItems)),
+				)
 				if err != nil {
 					slog.Error("Fetching redirects from Payload with URL: " + path + ", Error: " + err.Error())
 					return next(c)

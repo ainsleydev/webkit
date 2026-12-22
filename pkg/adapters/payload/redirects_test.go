@@ -2,15 +2,19 @@ package payload
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/ainsleyclark/go-payloadcms"
 	payloadfakes "github.com/ainsleyclark/go-payloadcms/fakes"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/ainsleydev/webkit/pkg/cache"
 	"github.com/ainsleydev/webkit/pkg/webkit"
@@ -114,4 +118,52 @@ func TestRedirects(t *testing.T) {
 			assert.Equal(t, test.wantURL, rr.Header().Get("Location"))
 		})
 	}
+}
+
+// Payload returns 10 documents when a request has no limit, and all of them when
+// the limit is 0, so the test server does the same.
+func TestRedirects_MoreThanDefaultLimit(t *testing.T) {
+	t.Parallel()
+
+	const (
+		defaultLimit = 10
+		total        = 25
+	)
+
+	redirects := make([]redirect, total)
+	for i := range redirects {
+		redirects[i] = redirect{
+			From: fmt.Sprintf("/old-%d", i),
+			To:   fmt.Sprintf("/new-%d", i),
+			Code: redirectsCode301,
+		}
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+		if err != nil {
+			limit = defaultLimit
+		}
+		docs := redirects
+		if limit > 0 {
+			docs = redirects[:limit]
+		}
+		assert.NoError(t, json.NewEncoder(w).Encode(payloadcms.ListResponse[redirect]{Docs: docs}))
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := payloadcms.New(payloadcms.WithBaseURL(server.URL))
+	require.NoError(t, err)
+
+	app := webkit.New()
+	app.Plug(redirectMiddleware(client, cache.NewInMemory(time.Hour)))
+	app.Get("/old-24", func(c *webkit.Context) error {
+		return c.String(http.StatusOK, "Middleware")
+	})
+
+	rr := httptest.NewRecorder()
+	app.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/old-24", nil))
+
+	assert.Equal(t, http.StatusMovedPermanently, rr.Code)
+	assert.Equal(t, "/new-24", rr.Header().Get("Location"))
 }
