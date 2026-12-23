@@ -623,3 +623,59 @@ func TestDeployNeeds(t *testing.T) {
 		})
 	}
 }
+
+func TestReleaseWorkflow_IgnorePaths(t *testing.T) {
+	t.Parallel()
+
+	base := []string{".claude/**", "AGENTS.md", "CLAUDE.md", "README.md", "TODO.md"}
+	withDocs := append(append([]string{}, base...), "docs/**")
+
+	tt := map[string]struct {
+		path    string
+		context string
+		want    []string
+	}{
+		"App outside docs":      {path: "apps/web", want: withDocs},
+		"Root build context":    {path: "apps/web", context: ".", want: withDocs},
+		"Similarly named app":   {path: "docs-site", want: withDocs},
+		"App is docs":           {path: "docs", want: base},
+		"App inside docs":       {path: "./docs/site", want: base},
+		"Build context in docs": {path: "apps/web", context: "docs", want: base},
+	}
+
+	for name, test := range tt {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			input := setup(t, afero.NewMemMapFs(), &appdef.Definition{
+				Apps: []appdef.App{
+					{
+						Name:  "web",
+						Type:  appdef.AppTypeSvelteKit,
+						Path:  test.path,
+						Build: appdef.Build{Dockerfile: "Dockerfile", Context: test.context},
+					},
+				},
+			})
+
+			require.NoError(t, ReleaseWorkflow(t.Context(), input))
+
+			file, err := afero.ReadFile(input.FS, filepath.Join(workflowsPath, "release.yaml"))
+			require.NoError(t, err)
+			require.NoError(t, validateGithubYaml(t, file, false))
+
+			var workflow struct {
+				On struct {
+					Push struct {
+						Branches    []string `yaml:"branches"`
+						PathsIgnore []string `yaml:"paths-ignore"`
+					} `yaml:"push"`
+				} `yaml:"on"`
+			}
+			require.NoError(t, yaml.Unmarshal(file, &workflow))
+
+			assert.Equal(t, []string{"main"}, workflow.On.Push.Branches)
+			assert.Equal(t, test.want, workflow.On.Push.PathsIgnore)
+		})
+	}
+}

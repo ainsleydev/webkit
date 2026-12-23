@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/urfave/cli/v3"
 
@@ -47,6 +48,7 @@ func ReleaseWorkflow(_ context.Context, input cmdtools.CommandInput) error {
 		"TerraformVersion": infra.TerraformVersion,
 		"ProjectName":      appDef.Project.Name,
 		"DeployNeeds":      deployNeeds(appsToRelease),
+		"IgnorePaths":      releaseIgnorePaths(appsToRelease),
 	}
 
 	// Track all apps as sources for this workflow.
@@ -56,6 +58,37 @@ func ReleaseWorkflow(_ context.Context, input cmdtools.CommandInput) error {
 	}
 
 	return input.Generator().Template(path, tpl, data, trackingOptions...)
+}
+
+// docsDir is the conventional root directory for project documentation.
+const docsDir = "docs"
+
+// releaseIgnorePaths returns the paths that don't trigger a release when
+// they are all a push changes: agent instructions and root level docs.
+//
+// Markdown isn't ignored as a whole, because apps can embed or render it.
+// The docs directory is left out when an app is built from inside it.
+func releaseIgnorePaths(apps []appdef.App) []string {
+	paths := []string{
+		".claude/**",
+		"AGENTS.md",
+		"CLAUDE.md",
+		"README.md",
+		"TODO.md",
+	}
+
+	inDocs := func(path string) bool {
+		path = filepath.ToSlash(filepath.Clean(path))
+		return path == docsDir || strings.HasPrefix(path, docsDir+"/")
+	}
+
+	for _, app := range apps {
+		if inDocs(app.Path) || inDocs(app.BuildContext()) {
+			return paths
+		}
+	}
+
+	return append(paths, docsDir+"/**")
 }
 
 // deployJobName returns the name of the release workflow job that deploys
