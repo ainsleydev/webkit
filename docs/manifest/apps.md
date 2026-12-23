@@ -506,6 +506,18 @@ deploy fails, the web deploy is skipped.
 - Apps that aren't deployed by the release workflow (release disabled, or no `vm` or `container`
   infrastructure) are ignored, because there is no deploy job to wait for.
 
+## Changes that don't deploy
+
+The release workflow runs on every push to `main`, unless the push only changes files that no app
+ships:
+
+- `.claude/**`.
+- `docs/**`, unless an app's `path` or build `context` is inside `docs`.
+- `AGENTS.md`, `CLAUDE.md`, `README.md` and `TODO.md` in the project root.
+
+Other Markdown files still deploy, because apps can embed or render them. If an app is built from the
+project root and uses one of the files above, run the release workflow by hand after changing it.
+
 ## Next steps
 
 - Configure [resources](/manifest/resources) for databases and storage
