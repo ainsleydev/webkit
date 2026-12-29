@@ -96,6 +96,12 @@ App Platform alerts are automatically configured when you enable Slack notificat
 - Memory utilisation above 80%
 - Application restarts (more than 3 in 5 minutes)
 
+### Secrets
+
+Environment variables with a `sops` or `resource` source are sent to App Platform as encrypted secrets. Terraform never stores their values against the app or shows them in a plan. When a value changes, the next `webkit infra apply` updates the app in place and redeploys it.
+
+The GitHub token used to pull images is only set when the app is created. After rotating it, update the registry credentials on each existing app by hand, for example with `doctl apps update <app-id> --spec <file>`.
+
 ## Droplets
 
 Droplets are virtual machines for workloads requiring more control than App Platform provides.

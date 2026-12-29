@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -265,6 +266,12 @@ func (t *Terraform) generateApps(ctx context.Context, env env.Environment) []tfA
 					Scope:  scope,
 				})
 			})
+
+		// Walk iterates over a map, but Terraform compares secrets as an ordered
+		// list, so an unstable order would show up as drift.
+		slices.SortFunc(tfA.Environment, func(a, b tfEnvVar) int {
+			return strings.Compare(a.Key, b.Key)
+		})
 
 		for _, domain := range app.Domains {
 			tfA.Domains = append(tfA.Domains, tfDomain{
