@@ -3,6 +3,9 @@
 package infra
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -364,6 +367,17 @@ func TestTerraform_Resources(t *testing.T) {
 	})
 }
 
+// secretVersion mirrors how the App Platform module derives value_wo_version.
+func secretVersion(t *testing.T, value string) float64 {
+	t.Helper()
+
+	sum := sha256.Sum256([]byte(value))
+	version, err := strconv.ParseInt(hex.EncodeToString(sum[:])[:7], 16, 64)
+	require.NoError(t, err)
+
+	return float64(version + 1)
+}
+
 //nolint:tparallel // Cannot use t.Parallel() due to t.Setenv() usage in setup
 func TestTerraform_Apps(t *testing.T) {
 	appDef := &appdef.Definition{
@@ -389,6 +403,13 @@ func TestTerraform_Apps(t *testing.T) {
 						"instance_count":    1,
 						"port":              3000,
 						"health_check_path": "/health",
+					},
+				},
+				Env: appdef.Environment{
+					Production: appdef.EnvVar{
+						"PUBLIC_URL": {Value: "https://example.com", Source: appdef.EnvSourceValue},
+						"SECRET_B":   {Value: "secret-b", Source: appdef.EnvSourceSOPS},
+						"SECRET_A":   {Value: "secret-a", Source: appdef.EnvSourceSOPS},
 					},
 				},
 			},
@@ -504,6 +525,26 @@ func TestTerraform_Apps(t *testing.T) {
 
 			assert.Contains(t, serviceAlertRules, "RESTART_COUNT")
 			assert.Equal(t, float64(3), serviceAlertRules["RESTART_COUNT"]["value"])
+
+			envs := service["env"].([]any)
+			require.Len(t, envs, 1)
+			assert.Equal(t, "PUBLIC_URL", envs[0].(map[string]any)["key"])
+			assert.Equal(t, "https://example.com", envs[0].(map[string]any)["value"])
+
+			secrets := service["secret_env"].([]any)
+			require.Len(t, secrets, 2)
+			for i, want := range []struct {
+				key     string
+				version float64
+			}{
+				{key: "SECRET_A", version: secretVersion(t, "secret-a")},
+				{key: "SECRET_B", version: secretVersion(t, "secret-b")},
+			} {
+				secret := secrets[i].(map[string]any)
+				assert.Equal(t, want.key, secret["key"])
+				assert.Equal(t, want.version, secret["value_wo_version"])
+				assert.Nil(t, secret["value_wo"], "Secret values should never reach the plan")
+			}
 		}
 	})
 

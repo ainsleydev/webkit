@@ -102,15 +102,37 @@ resource "digitalocean_app" "this" {
       }
 
       dynamic "env" {
-        for_each = var.envs
+        for_each = [for e in var.envs : e if e.type != "SECRET"]
         content {
           key   = env.value.key
           value = env.value.value
-          type  = lookup(env.value, "type", "GENERAL")
+          type  = env.value.type
           # Potential to make this more flexible in the future if needed.
           scope = "RUN_AND_BUILD_TIME"
         }
       }
+
+      # Secrets are write-only because DigitalOcean returns them encrypted, so
+      # comparing them with the configured value would drift on every plan.
+      # This is an ordered list, so var.envs must arrive in a stable order.
+      dynamic "secret_env" {
+        for_each = [for e in var.envs : e if e.type == "SECRET"]
+        content {
+          key      = secret_env.value.key
+          value_wo = secret_env.value.value
+          # Terraform can't see write-only values change, so the version is
+          # derived from the value. It's marked sensitive to keep a fingerprint
+          # of the secret out of plans posted to pull requests and Slack.
+          value_wo_version = sensitive(parseint(substr(sha256(secret_env.value.value), 0, 7), 16) + 1)
+          scope            = "RUN_AND_BUILD_TIME"
+        }
+      }
     }
+  }
+
+  lifecycle {
+    # DigitalOcean also returns these encrypted, but the provider has no
+    # write-only equivalent. A rotated token has to be set on the app by hand.
+    ignore_changes = [spec[0].service[0].image[0].registry_credentials]
   }
 }

@@ -325,6 +325,53 @@ func TestTFVarsFromDefinition(t *testing.T) {
 		}
 	})
 
+	t.Run("Environment Sorted By Key", func(t *testing.T) {
+		input := &appdef.Definition{
+			Project: appdef.Project{Name: "project"},
+			Apps: []appdef.App{
+				{
+					Name: "web",
+					Env: appdef.Environment{
+						Default: appdef.EnvVar{
+							"D_KEY": {Value: "d", Source: appdef.EnvSourceSOPS},
+							"B_KEY": {Value: "b", Source: appdef.EnvSourceValue},
+						},
+						Production: appdef.EnvVar{
+							"E_KEY": {Value: "e", Source: appdef.EnvSourceSOPS},
+							"C_KEY": {Value: "c", Source: appdef.EnvSourceSOPS},
+							"D_KEY": {Value: "override", Source: appdef.EnvSourceSOPS},
+						},
+					},
+				},
+			},
+			Shared: appdef.Shared{
+				Env: appdef.Environment{
+					Production: appdef.EnvVar{
+						"F_KEY": {Value: "f", Source: appdef.EnvSourceSOPS},
+						"A_KEY": {Value: "a", Source: appdef.EnvSourceSOPS},
+					},
+				},
+			},
+		}
+
+		want := []tfEnvVar{
+			{Key: "A_KEY", Value: "a", Source: "sops", Scope: "SECRET"},
+			{Key: "B_KEY", Value: "b", Source: "value", Scope: "GENERAL"},
+			{Key: "C_KEY", Value: "c", Source: "sops", Scope: "SECRET"},
+			{Key: "D_KEY", Value: "override", Source: "sops", Scope: "SECRET"},
+			{Key: "E_KEY", Value: "e", Source: "sops", Scope: "SECRET"},
+			{Key: "F_KEY", Value: "f", Source: "sops", Scope: "SECRET"},
+		}
+
+		// Map iteration order is random, so a single pass could match by chance.
+		for range 20 {
+			got, err := setupTfVars(t, input).tfVarsFromDefinition(t.Context(), env.Production)
+			require.NoError(t, err)
+			require.Len(t, got.Apps, 1)
+			require.Equal(t, want, got.Apps[0].Environment)
+		}
+	})
+
 	t.Run("App with Domains", func(t *testing.T) {
 		input := &appdef.Definition{
 			Project: appdef.Project{
